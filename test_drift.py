@@ -1982,6 +1982,30 @@ def c(x):
                     contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(drift.main([td, "--rules", "R2", "--json"]), 2)
 
+    def test_nonexistent_path_is_a_refusal_not_a_clean_bill(self):
+        # 0.1.41 verification: `drift /no/such/dir` printed "read 0 Python
+        # file(s)" and exited 0, while the README promised exit 2 for a bad
+        # path. A typo is a broken scan, not a clean repo.
+        import contextlib, io
+        with tempfile.TemporaryDirectory() as td:
+            missing = str(Path(td, "nope"))
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = drift.main([missing, "--rules", "R2"])
+            self.assertEqual(code, 2)
+            self.assertNotIn("0 finding(s)", out.getvalue())
+            self.assertIn("does not exist", out.getvalue())
+            # mixed: a real file plus a missing path still refuses, and the
+            # real finding is still printed rather than swallowed
+            good = Path(td, "call.py")
+            good.write_text("def f(total_r):\n    return total_r\n\nf(total=1)\n", encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = drift.main([str(good), missing, "--rules", "R1"])
+            self.assertEqual(code, 2)
+            self.assertIn("unexpected_kwarg", out.getvalue())
+            self.assertIn("does not exist", out.getvalue())
+
     def test_unparseable_file_arg_and_multi_file_dir_refuse(self):
         import contextlib, io
         with tempfile.TemporaryDirectory() as td:

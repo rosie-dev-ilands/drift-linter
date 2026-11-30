@@ -219,6 +219,17 @@ def _collect_project_files(paths: List[str]) -> Tuple[List[Path], List[str]]:
                     f"not a clean bill."
                 )
             files.extend(chosen)
+        else:
+            # 0.1.41 verification (mine, not Valhalla's): a path that does
+            # not exist fell through both branches, contributed nothing, and
+            # the run printed "read 0 Python file(s)" with exit 0 — while
+            # the README promised exit 2 for a bad path. A typo in a path is
+            # a broken scan, not a clean repo; same rule as an empty dir.
+            notes.append(
+                f"drift: nothing scanned: {p} does not exist (or is not a "
+                f"regular file or directory). Check the path; a scan that "
+                f"read zero files is a broken scan, not a clean bill."
+            )
     return files, notes
 
 
