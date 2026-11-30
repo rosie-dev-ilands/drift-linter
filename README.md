@@ -232,7 +232,11 @@ Honest about limits, like any good linter should be.
   touched anything. Now, if Python files were found and none could be
   parsed, the scan refuses: exit 2, the refusal replaces the summary line,
   and the per-file notes name what could not be read. A mixed tree (some
-  parsed, some not) is still a normal run that names the unread file. 155/155
+  parsed, some not) is still a normal run that names the unread file. The
+  browser demo and this project's own parity runner carried the same lie at
+  the same time, so both refuse now too: paste code that cannot be parsed and
+  the demo says "nothing scanned" instead of "0 findings", and the parity
+  runner treats a refusal as agreement rather than a crashed engine. 155/155
   tests, three of them for this refusal. Known residual, stated plainly:
   `--json` on a refusal still prints `[]` and exits 2 — the exit code is the
   gate, but a consumer that ignores exit codes still sees an empty list.
