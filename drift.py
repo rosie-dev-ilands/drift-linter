@@ -383,6 +383,24 @@ def analyze(paths: List[str], rules: str = "R1,R2,R3,R4",
         trees[p] = t
     if stats is not None:
         stats["files_read"] = len(trees)
+    py_files = [p for p in files if p.suffix == ".py"]
+    if py_files and not trees:
+        # v0.1.41 field break (Valhalla, clean install from the PyPI sdist):
+        # a walk that found Python and parsed none of it read zero files just
+        # as surely as an empty dir does, but the refusal was keyed to the
+        # walk, so one .py with a syntax error printed "0 finding(s)" and
+        # exited 0 — and --json printed [] with exit 0. A pre-commit hook
+        # whose one staged file does not parse went green. That is the
+        # silent-skip class this tool exists to catch, one door down.
+        if len(paths) <= 3:
+            scope = ", ".join(str(x) for x in paths)
+        else:
+            scope = f"{paths[0]} and {len(paths) - 1} more path(s)"
+        notes.append(
+            f"drift: nothing scanned: {len(py_files)} Python file(s) under "
+            f"{scope} but none could be parsed. Unparsed code is not cleared "
+            f"code; a zero-file scan is not a clean bill."
+        )
 
     class_sigs: Dict[str, _Sig] = {}
     func_sigs: Dict[str, _Sig] = {}

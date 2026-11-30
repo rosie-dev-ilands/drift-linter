@@ -1954,6 +1954,65 @@ def c(x):
             self.assertIn("found no files at all", loud[0])
             self.assertEqual(drift.main([td, "--rules", "R2"]), 2)
 
+    def test_all_files_unparseable_is_a_refusal_not_a_clean_bill(self):
+        # v0.1.40 field break (Valhalla, clean install from the PyPI sdist):
+        # one .py with a syntax error printed "0 finding(s)" and exited 0,
+        # and --json printed [] with exit 0. A pre-commit hook whose one
+        # staged file does not parse went green. The walk found files; the
+        # parse found none. Zero files read is not a clean bill either way.
+        import contextlib, io
+        with tempfile.TemporaryDirectory() as td:
+            Path(td, "bad.py").write_text("def broken(:\n    pass\n", encoding="utf-8")
+            findings, notes = drift.analyze([td], rules="R2")
+            self.assertEqual(findings, [])
+            loud = [n for n in notes if n.startswith("drift: nothing scanned")]
+            self.assertEqual(len(loud), 1, notes)
+            self.assertIn("none could be parsed", loud[0])
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = drift.main([td, "--rules", "R2"])
+            self.assertEqual(code, 2)
+            self.assertNotIn("0 finding(s)", out.getvalue())
+            self.assertIn("none could be parsed", out.getvalue())
+            self.assertIn("could not parse", err.getvalue())
+            # --strict and the json path agree; a pipe or a log tail must not
+            # keep a clean-looking line out of this.
+            self.assertEqual(drift.main([td, "--rules", "R2", "--strict"]), 2)
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(drift.main([td, "--rules", "R2", "--json"]), 2)
+
+    def test_unparseable_file_arg_and_multi_file_dir_refuse(self):
+        import contextlib, io
+        with tempfile.TemporaryDirectory() as td:
+            one = Path(td, "a.py")
+            one.write_text("x = (\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(drift.main([str(one), "--rules", "R2"]), 2)
+            d = Path(td, "d")
+            d.mkdir()
+            (d / "a.py").write_text("x = (\n", encoding="utf-8")
+            (d / "b.py").write_text("y = [\n", encoding="utf-8")
+            findings, notes = drift.analyze([str(d)], rules="R2")
+            self.assertEqual(findings, [])
+            loud = [n for n in notes if n.startswith("drift: nothing scanned")]
+            self.assertEqual(len(loud), 1, notes)
+            self.assertIn("2 Python file(s)", loud[0])
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(drift.main([str(d), "--rules", "R2"]), 2)
+
+    def test_mixed_tree_with_unparseable_file_stays_a_normal_run(self):
+        # one good file plus one bad is a normal run that NAMES the bad one;
+        # the refusal is only for reads that came back empty.
+        with tempfile.TemporaryDirectory() as td:
+            Path(td, "good.py").write_text("x = 1\n", encoding="utf-8")
+            Path(td, "bad.py").write_text("def broken(:\n", encoding="utf-8")
+            findings, notes = drift.analyze([td], rules="R2")
+            self.assertFalse(any(n.startswith("drift: nothing scanned") for n in notes))
+            self.assertEqual(drift.main([td, "--rules", "R2"]), 0)
+
     def test_refusal_with_json_keeps_stdout_parseable(self):
         import contextlib, io
         with tempfile.TemporaryDirectory() as td:
