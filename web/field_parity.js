@@ -89,14 +89,22 @@ function skippedNames(notes, prefixOf) {
   return set;
 }
 
-let py, js, pyNotes = [];
+let py, js, pyNotes = [], pyRefused = false;
 try {
   const r = spawnSync("python3", [DRIFT_PY, "--json", TREE], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
   // drift exits 1 when findings are present (linter semantics); that is a
   // result, not an engine failure. Exit >= 2 or unparseable stdout = failure.
+  // v0.1.41: except a REFUSAL. When every discovered .py fails to parse, the
+  // CLI now exits 2 with a "nothing scanned" note and --json prints []. That
+  // is the honest answer, not a crashed engine, so it is a result to compare
+  // against the JS side rather than a reason to bail: this harness must never
+  // call "both engines read nothing" a clean parity pass, and must never call
+  // it an engine failure either.
   let parsed = null;
   try { parsed = JSON.parse(r.stdout); } catch (e) { parsed = null; }
-  if (r.status === null || r.status >= 2 || (r.status !== 0 && parsed === null)) {
+  const refusal = (r.stderr || "").split("\n").filter(function (l) { return l.indexOf("drift: nothing scanned") === 0; });
+  pyRefused = r.status === 2 && refusal.length > 0 && parsed !== null;
+  if (r.status === null || (r.status >= 2 && !pyRefused) || (r.status !== 0 && parsed === null)) {
     console.error("python engine failed (exit " + r.status + "):", r.stderr.slice(0, 2000));
     process.exit(1);
   }
@@ -156,6 +164,14 @@ try {
     console.error("note: " + both + " file(s) skipped by both engines (unparseable for this Python) — comparing the rest");
   }
 } catch (e) { console.error("js engine error:", e.message); process.exit(1); }
+
+if (pyRefused) {
+  // The JS side must agree that nothing was parseable; the skip checks above
+  // already fail loud if Python skipped a file the JS engine scanned.
+  console.log("refusal: python read 0 files, and js skipped the same set");
+  console.log("PARITY OK (both engines agree: nothing parseable, nothing compared — not a clean bill)");
+  process.exit(0);
+}
 
 console.log(`python: ${py.length} findings | js: ${js.length} findings`);
 

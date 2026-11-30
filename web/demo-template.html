@@ -277,14 +277,29 @@ function render(result, fileName) {
   var f = result.findings;
   var errors = f.filter(function (x) { return x.severity === 'error'; }).length;
   var warnings = f.length - errors;
+  // v0.1.41: a paste that could not be parsed read as "0 findings, no drift
+  // detected" here long after the CLI learned to refuse. Same lie, same
+  // front door. If Python files were offered and none parsed, say so.
+  var refused = (result.pyFiles || 0) > 0 && (result.filesRead || 0) === 0;
   var el = $('findings');
   el.innerHTML = '';
-  $('summary').innerHTML =
-    '<span><b class="' + (errors ? 'err' : 'ok') + '">' + errors + ' error' + (errors === 1 ? '' : 's') + '</b> · ' +
-    '<b class="' + (warnings ? 'warn' : 'ok') + '">' + warnings + ' warning' + (warnings === 1 ? '' : 's') + '</b></span>' +
-    '<span class="stats">' + (errors + warnings ? '' : 'no drift detected — your code and config are still talking') + '</span>';
+  if (refused) {
+    $('summary').innerHTML =
+      '<span><b class="err">nothing scanned</b></span>' +
+      '<span class="stats">a file that could not be parsed is not a clean bill</span>';
+  } else {
+    $('summary').innerHTML =
+      '<span><b class="' + (errors ? 'err' : 'ok') + '">' + errors + ' error' + (errors === 1 ? '' : 's') + '</b> · ' +
+      '<b class="' + (warnings ? 'warn' : 'ok') + '">' + warnings + ' warning' + (warnings === 1 ? '' : 's') + '</b></span>' +
+      '<span class="stats">' + (errors + warnings ? '' : 'no drift detected — your code and config are still talking') + '</span>';
+  }
   if (!f.length) {
-    el.innerHTML = '<div class="empty"><div class="big">✓</div>no drift detected.<br>your code and config are still talking.</div>';
+    if (refused) {
+      el.innerHTML = '<div class="empty"><div class="big">!</div>nothing scanned.<br>' +
+        'this code could not be parsed, so there is no result to report. fix the syntax and run it again.</div>';
+    } else {
+      el.innerHTML = '<div class="empty"><div class="big">✓</div>no drift detected.<br>your code and config are still talking.</div>';
+    }
   }
   f.forEach(function (finding) {
     var div = document.createElement('div');
@@ -362,7 +377,13 @@ $('report').addEventListener('click', function () {
     lines.push('[' + f.severity + '] ' + f.rule + '  ' + f.file + ':' + f.line);
     lines.push('    ' + f.message);
   });
-  if (!result.findings.length) lines.push('no drift detected.');
+  if (!result.findings.length) {
+    if ((result.pyFiles || 0) > 0 && (result.filesRead || 0) === 0) {
+      lines.push('refusal: nothing scanned — the file could not be parsed, so there is no clean bill to give.');
+    } else {
+      lines.push('no drift detected.');
+    }
+  }
   var text = lines.join('\n');
   (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
     .then(function () { toast('report copied'); })

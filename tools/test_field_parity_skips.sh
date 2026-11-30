@@ -26,7 +26,9 @@ mkdir -p "$TMP/name"
 printf 'try:\n    x = 1\nexcept* ValueError:\n    pass\n' > "$TMP/name/x (could not parse.py"
 expect "filename cannot defeat the JS skip guard" "$TMP/name" 1
 
-# 2. Neither engine can parse -> a fair two-sided skip, still passes.
+# 2. Neither engine can parse -> python refuses (exit 2, v0.1.41) and the
+#    harness must agree with that refusal instead of calling it an engine
+#    failure: a zero-file scan is not a clean bill, and it is not a crash.
 mkdir -p "$TMP/fair"
 printf 'def f(:\n    pass\n' > "$TMP/fair/broken.py"
 expect "fair two-sided skip still passes" "$TMP/fair" 0

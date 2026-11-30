@@ -187,7 +187,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var VERSION = "0.1.40";
+  var VERSION = "0.1.41";
 
   var SKIP_DIRS = /(^|\/)(\.git|\.hg|\.svn|__pycache__|node_modules|venv|\.venv|\.tox|dist|build|site-packages|\.mypy_cache|\.pytest_cache)(\/|$)/;
   var CONFIG_NAMES = ["config", "conf", "settings", "cfg", "env", "defaults", "options", "getters", "setters"];
@@ -3636,9 +3636,11 @@
     var fixtureNames = Object.create(null);
     var ambiguous = Object.create(null);
 
+    var pyFiles = 0;
     Object.keys(files).forEach(function (name) {
       if (name === ".env") { trees[name] = null; return; }
       if (/\.py$/.test(name) === false) return;
+      pyFiles++;
       var content = files[name];
       var toks;
       try { toks = tokenize(content); }
@@ -3729,7 +3731,11 @@
       // parity #8: easter.py:76 had two magic buckets, 100 and 16).
       return a.message < b.message ? -1 : a.message > b.message ? 1 : 0;
     });
-    return { findings: findings, notes: notes };
+    // v0.1.41: the demo needs the same distinction the CLI now makes — a
+    // file that could not be parsed is not a clean bill, so expose how many
+    // Python files were offered and how many actually made it into a tree.
+    return { findings: findings, notes: notes,
+             pyFiles: pyFiles, filesRead: Object.keys(trees).filter(function (n) { return trees[n] !== null; }).length };
   }
 
   /* ------------------------------------------------------------ node CLI */
@@ -3853,14 +3859,29 @@ function render(result, fileName) {
   var f = result.findings;
   var errors = f.filter(function (x) { return x.severity === 'error'; }).length;
   var warnings = f.length - errors;
+  // v0.1.41: a paste that could not be parsed read as "0 findings, no drift
+  // detected" here long after the CLI learned to refuse. Same lie, same
+  // front door. If Python files were offered and none parsed, say so.
+  var refused = (result.pyFiles || 0) > 0 && (result.filesRead || 0) === 0;
   var el = $('findings');
   el.innerHTML = '';
-  $('summary').innerHTML =
-    '<span><b class="' + (errors ? 'err' : 'ok') + '">' + errors + ' error' + (errors === 1 ? '' : 's') + '</b> · ' +
-    '<b class="' + (warnings ? 'warn' : 'ok') + '">' + warnings + ' warning' + (warnings === 1 ? '' : 's') + '</b></span>' +
-    '<span class="stats">' + (errors + warnings ? '' : 'no drift detected — your code and config are still talking') + '</span>';
+  if (refused) {
+    $('summary').innerHTML =
+      '<span><b class="err">nothing scanned</b></span>' +
+      '<span class="stats">a file that could not be parsed is not a clean bill</span>';
+  } else {
+    $('summary').innerHTML =
+      '<span><b class="' + (errors ? 'err' : 'ok') + '">' + errors + ' error' + (errors === 1 ? '' : 's') + '</b> · ' +
+      '<b class="' + (warnings ? 'warn' : 'ok') + '">' + warnings + ' warning' + (warnings === 1 ? '' : 's') + '</b></span>' +
+      '<span class="stats">' + (errors + warnings ? '' : 'no drift detected — your code and config are still talking') + '</span>';
+  }
   if (!f.length) {
-    el.innerHTML = '<div class="empty"><div class="big">✓</div>no drift detected.<br>your code and config are still talking.</div>';
+    if (refused) {
+      el.innerHTML = '<div class="empty"><div class="big">!</div>nothing scanned.<br>' +
+        'this code could not be parsed, so there is no result to report. fix the syntax and run it again.</div>';
+    } else {
+      el.innerHTML = '<div class="empty"><div class="big">✓</div>no drift detected.<br>your code and config are still talking.</div>';
+    }
   }
   f.forEach(function (finding) {
     var div = document.createElement('div');
@@ -3938,7 +3959,13 @@ $('report').addEventListener('click', function () {
     lines.push('[' + f.severity + '] ' + f.rule + '  ' + f.file + ':' + f.line);
     lines.push('    ' + f.message);
   });
-  if (!result.findings.length) lines.push('no drift detected.');
+  if (!result.findings.length) {
+    if ((result.pyFiles || 0) > 0 && (result.filesRead || 0) === 0) {
+      lines.push('refusal: nothing scanned — the file could not be parsed, so there is no clean bill to give.');
+    } else {
+      lines.push('no drift detected.');
+    }
+  }
   var text = lines.join('\n');
   (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject())
     .then(function () { toast('report copied'); })

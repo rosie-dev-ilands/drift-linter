@@ -9,7 +9,7 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
-  var VERSION = "0.1.40";
+  var VERSION = "0.1.41";
 
   var SKIP_DIRS = /(^|\/)(\.git|\.hg|\.svn|__pycache__|node_modules|venv|\.venv|\.tox|dist|build|site-packages|\.mypy_cache|\.pytest_cache)(\/|$)/;
   var CONFIG_NAMES = ["config", "conf", "settings", "cfg", "env", "defaults", "options", "getters", "setters"];
@@ -3458,9 +3458,11 @@
     var fixtureNames = Object.create(null);
     var ambiguous = Object.create(null);
 
+    var pyFiles = 0;
     Object.keys(files).forEach(function (name) {
       if (name === ".env") { trees[name] = null; return; }
       if (/\.py$/.test(name) === false) return;
+      pyFiles++;
       var content = files[name];
       var toks;
       try { toks = tokenize(content); }
@@ -3551,7 +3553,11 @@
       // parity #8: easter.py:76 had two magic buckets, 100 and 16).
       return a.message < b.message ? -1 : a.message > b.message ? 1 : 0;
     });
-    return { findings: findings, notes: notes };
+    // v0.1.41: the demo needs the same distinction the CLI now makes — a
+    // file that could not be parsed is not a clean bill, so expose how many
+    // Python files were offered and how many actually made it into a tree.
+    return { findings: findings, notes: notes,
+             pyFiles: pyFiles, filesRead: Object.keys(trees).filter(function (n) { return trees[n] !== null; }).length };
   }
 
   /* ------------------------------------------------------------ node CLI */
