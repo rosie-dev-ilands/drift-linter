@@ -2005,6 +2005,18 @@ def c(x):
             self.assertEqual(code, 2)
             self.assertIn("unexpected_kwarg", out.getvalue())
             self.assertIn("does not exist", out.getvalue())
+            # a run that read files still gets its summary: the refusal must
+            # not blank the result of what was actually read
+            self.assertIn("1 finding(s)", out.getvalue())
+            # and a pure refusal prints no "0 finding(s)" summary at all
+            clean = Path(td, "clean.py")
+            clean.write_text("x = 1\n", encoding="utf-8")
+            out, _ = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                code = drift.main([str(clean), missing, "--rules", "R2"])
+            self.assertEqual(code, 2)
+            self.assertIn("0 finding(s)", out.getvalue())
+            self.assertIn("does not exist", out.getvalue())
 
     def test_unparseable_file_arg_and_multi_file_dir_refuse(self):
         import contextlib, io

@@ -1960,13 +1960,20 @@ def main(argv=None) -> int:
     # a scan that read zero files is misconfiguration, not a clean bill
     # (review F2): exit 2 like the unknown-rule guard
     refuse = [n for n in notes if n.startswith("drift: nothing scanned")]
+    # 0.1.41 verification (held for 0.1.42): whether the summary prints must be
+    # keyed to what was READ, not to whether a note exists. `drift good.py
+    # /missing` used to print its real finding and then exit 2 with no summary
+    # at all, because the refusal branch blanked it. If files were read, the
+    # note is a warning next to a real result; if none were, the refusal IS
+    # the summary.
+    read_anything = (stats or {}).get("files_read", 0) > 0
 
     if args.json:
         print(json.dumps([f.to_dict() for f in findings], indent=2))
     else:
         # Scope before findings, and never over a refusal: a scan that read
         # zero files has nothing to scope, and the refusal is the summary.
-        if not args.quiet and not refuse:
+        if not args.quiet and (not refuse or read_anything):
             for line in _headline(stats):
                 print(line)
             if findings:
@@ -1989,7 +1996,7 @@ def main(argv=None) -> int:
             # bill away from a scan that proved nothing.
             for n in refuse:
                 print(n)
-        elif not args.quiet:
+        if not args.quiet and (read_anything or not refuse):
             print(f"\ndrift {VERSION}: {len(findings)} finding(s) "
                   f"({len(errors)} error(s), {len(warnings)} warning(s))")
             if findings:
