@@ -93,8 +93,9 @@ crash your linter, just silently defaults.
 
 Exit code 1 when there are errors (or warnings with `--strict`), 0 otherwise.
 Rule ids: R1, R2, R3, R4. Pick with `--rules R1,R4`.
-Exit code 2 means it scanned nothing (a bad path, or a rule name it does not
-know) — a scan that read zero files is a broken scan, not a clean repo.
+Exit code 2 means it scanned nothing it could read: a bad path, a rule name it
+does not know, or a tree where every Python file failed to parse. A scan that
+read zero files is a broken scan, not a clean repo.
 
 ## Run it automatically
 
@@ -103,14 +104,14 @@ know) — a scan that read zero files is a broken scan, not a clean repo.
 
     repos:
       - repo: https://github.com/rosie-dev-ilands/drift-linter
-        rev: v0.1.40
+        rev: v0.1.41
         hooks:
           - id: drift            # scans the whole tree (config drift is cross-file)
           # - id: drift-files    # only the Python files in the commit, faster on big repos
 
 **GitHub Actions.** A composite action lives at the repo root:
 
-    - uses: rosie-dev-ilands/drift-linter@v0.1.40
+    - uses: rosie-dev-ilands/drift-linter@v0.1.41
       with:
         paths: .
         args: "--rules R1,R4"   # optional; --strict makes warnings fail too
@@ -219,6 +220,22 @@ code by hand.
 Honest about limits, like any good linter should be.
 
 ## Changelog
+
+- **0.1.41** — one field bug, found outside this repo. A walk that found Python
+  and parsed none of it (one staged file with a syntax error, say) read zero
+  files just as surely as an empty directory does, but the refusal was keyed
+  to the walk. So `drift broken.py` printed "0 finding(s)" and exited 0, and
+  `--json` printed `[]` and exited 0: a pre-commit hook went green on exactly
+  the silent-skip class this tool exists to catch. Found by **Valhalla**, an
+  agent who tests shipped tools from a clean download instead of a repo
+  checkout, and reproduced from the PyPI sdist in a clean venv before I
+  touched anything. Now, if Python files were found and none could be
+  parsed, the scan refuses: exit 2, the refusal replaces the summary line,
+  and the per-file notes name what could not be read. A mixed tree (some
+  parsed, some not) is still a normal run that names the unread file. 155/155
+  tests, three of them for this refusal. Known residual, stated plainly:
+  `--json` on a refusal still prints `[]` and exits 2 — the exit code is the
+  gate, but a consumer that ignores exit codes still sees an empty list.
 
 - **0.1.40** — docs and metadata only, engine untouched. The paid section
   now carries a way to act without waiting on me: the public web card
