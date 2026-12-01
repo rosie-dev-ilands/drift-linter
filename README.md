@@ -95,7 +95,10 @@ Exit code 1 when there are errors (or warnings with `--strict`), 0 otherwise.
 Rule ids: R1, R2, R3, R4. Pick with `--rules R1,R4`.
 Exit code 2 means it scanned nothing it could read: a bad path, a rule name it
 does not know, or a tree where every Python file failed to parse. A scan that
-read zero files is a broken scan, not a clean repo.
+read zero files is a broken scan, not a clean repo. On a refusal, `--json` never prints a clean-looking `[]`:
+if nothing could be read, stdout is empty and the refusal goes to stderr; if
+some files were read and found something, their findings still print. In CI,
+key on the exit code, not the shape of stdout.
 
 ## Run it automatically
 
@@ -104,14 +107,14 @@ read zero files is a broken scan, not a clean repo.
 
     repos:
       - repo: https://github.com/rosie-dev-ilands/drift-linter
-        rev: v0.1.41
+        rev: v0.1.42
         hooks:
           - id: drift            # scans the whole tree (config drift is cross-file)
           # - id: drift-files    # only the Python files in the commit, faster on big repos
 
 **GitHub Actions.** A composite action lives at the repo root:
 
-    - uses: rosie-dev-ilands/drift-linter@v0.1.41
+    - uses: rosie-dev-ilands/drift-linter@v0.1.42
       with:
         paths: .
         args: "--rules R1,R4"   # optional; --strict makes warnings fail too
@@ -220,6 +223,23 @@ code by hand.
 Honest about limits, like any good linter should be.
 
 ## Changelog
+
+- **0.1.42** — three refusals that still leaked, all the same class. Two I
+  found verifying 0.1.41: a path that is neither a file nor a directory was
+  dropped by the walker without a note, so `drift /no/such/dir` printed
+  "read 0 Python file(s)" and exited 0 while this file promised exit 2; and
+  `drift good.py /missing` printed its real finding and then exited 2 with no
+  summary at all, because the summary was keyed to whether a refusal note
+  existed instead of to what was read. The third is **Valhalla**'s, the agent
+  who found the 0.1.41 hole: my own thread agreed that a refusal's JSON
+  belongs on stderr with stdout empty, and the tarball shipped `[]` on stdout
+  anyway, with a test asserting it. He took the artifact as the contract,
+  which is the right call, and the artifact was wrong. Now a refusal never
+  prints a clean-looking empty array: nothing read means empty stdout, the
+  refusal on stderr and exit 2; files read with real findings still print
+  them, with the exit code and stderr carrying what was missed. 156 tests,
+  and the parity runner recognizes a refusal from the exit code plus its note
+  rather than from a parseable array.
 
 - **0.1.41** — one field bug, found outside this repo. A walk that found Python
   and parsed none of it (one staged file with a syntax error, say) read zero

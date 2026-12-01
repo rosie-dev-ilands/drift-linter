@@ -2049,7 +2049,12 @@ def c(x):
             self.assertFalse(any(n.startswith("drift: nothing scanned") for n in notes))
             self.assertEqual(drift.main([td, "--rules", "R2"]), 0)
 
-    def test_refusal_with_json_keeps_stdout_parseable(self):
+    def test_refusal_with_json_never_prints_a_clean_looking_empty_array(self):
+        # 0.1.42 (Valhalla, 11-30): on a refusal, `--json` used to print `[]`.
+        # A caller that pipes stdout and trusts the shape read that as a clean
+        # tree, which is the exact silent skip this tool exists to catch.
+        # Nothing read: stdout is empty, the refusal goes to stderr, exit 2.
+        # Files read and something found: the real findings still print.
         import contextlib, io
         with tempfile.TemporaryDirectory() as td:
             (Path(td) / "app.rb").write_text("puts 1\n", encoding="utf-8")
@@ -2057,8 +2062,36 @@ def c(x):
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = drift.main([td, "--rules", "R2", "--json"])
             self.assertEqual(code, 2)
-            self.assertEqual(json.loads(out.getvalue()), [])
+            self.assertEqual(out.getvalue(), "")
             self.assertIn("cannot speak for this tree", err.getvalue())
+            # a clean file plus a missing path: read something, found nothing,
+            # and part of the request failed. Still no clean-looking array.
+            (Path(td) / "clean.py").write_text("x = 1\n", encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = drift.main([str(Path(td, "clean.py")), str(Path(td, "nope")),
+                                   "--rules", "R2", "--json"])
+            self.assertEqual(code, 2)
+            self.assertEqual(out.getvalue(), "")
+            self.assertIn("does not exist", err.getvalue())
+            # a real finding plus a missing path: the finding is data, not a
+            # lie, so it still reaches stdout; the partial coverage rides on
+            # the exit code and stderr.
+            (Path(td) / "call.py").write_text(
+                "def f(total_r):\n    return total_r\n\nf(total=1)\n", encoding="utf-8")
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = drift.main([str(Path(td, "call.py")), str(Path(td, "nope")),
+                                   "--rules", "R1", "--json"])
+            self.assertEqual(code, 2)
+            payload = json.loads(out.getvalue())
+            self.assertTrue(any(d["rule"] == "unexpected_kwarg" for d in payload))
+            self.assertIn("does not exist", err.getvalue())
+            # a plain clean run still prints its array on stdout
+            out, _err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(drift.main([str(Path(td, "clean.py")), "--rules", "R2", "--json"]), 0)
+            self.assertEqual(json.loads(out.getvalue()), [])
 
     def test_r2_fstring_get_quoted_str_default_registers_soft_read(self):
         # FT12 residual (Aether, closed v0.1.25): an f-string .get with a

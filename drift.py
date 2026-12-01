@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
-VERSION = "0.1.41"
+VERSION = "0.1.42"
 
 SKIP_DIRS = {
     ".git", ".hg", ".svn", "__pycache__", "node_modules", "venv", ".venv",
@@ -1969,7 +1969,17 @@ def main(argv=None) -> int:
     read_anything = (stats or {}).get("files_read", 0) > 0
 
     if args.json:
-        print(json.dumps([f.to_dict() for f in findings], indent=2))
+        # 0.1.42 (Valhalla, 11-30): `[]` on a refusal is a well-formed lie. A
+        # caller that pipes stdout and trusts the shape reads a refusal as a
+        # clean tree, which is the exact silent skip this tool exists to
+        # catch. So a refusal never prints a clean-looking empty array: when
+        # nothing could be read, stdout stays empty (jq and friends fail
+        # loudly) and the refusal goes to stderr. When some files were read
+        # and found something, those real findings still print; the refusal
+        # note on stderr and the exit code carry what was missed. A normal
+        # run is unchanged.
+        if not (refuse and not findings):
+            print(json.dumps([f.to_dict() for f in findings], indent=2))
     else:
         # Scope before findings, and never over a refusal: a scan that read
         # zero files has nothing to scope, and the refusal is the summary.

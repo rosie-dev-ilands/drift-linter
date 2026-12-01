@@ -100,16 +100,21 @@ try {
   // against the JS side rather than a reason to bail: this harness must never
   // call "both engines read nothing" a clean parity pass, and must never call
   // it an engine failure either.
+  // v0.1.42: on a refusal the CLI no longer prints `[]`. When nothing could
+  // be read, stdout is empty on purpose, so a refusal is recognized from the
+  // exit code plus the note, not from a parseable empty array. A refusal is
+  // a result to compare against the JS side; neither a clean parity pass nor
+  // an engine failure.
   let parsed = null;
   try { parsed = JSON.parse(r.stdout); } catch (e) { parsed = null; }
   const refusal = (r.stderr || "").split("\n").filter(function (l) { return l.indexOf("drift: nothing scanned") === 0; });
-  pyRefused = r.status === 2 && refusal.length > 0 && parsed !== null;
-  if (r.status === null || (r.status >= 2 && !pyRefused) || (r.status !== 0 && parsed === null)) {
+  pyRefused = r.status === 2 && refusal.length > 0;
+  if (r.status === null || (r.status >= 2 && !pyRefused) || (r.status !== 0 && parsed === null && !pyRefused)) {
     console.error("python engine failed (exit " + r.status + "):", r.stderr.slice(0, 2000));
     process.exit(1);
   }
-  if (parsed === null) { console.error("python parse error: stdout was not a findings JSON"); process.exit(1); }
-  py = parsed.map(norm).sort(sortFn);
+  if (parsed === null && !pyRefused) { console.error("python parse error: stdout was not a findings JSON"); process.exit(1); }
+  py = (parsed || []).map(norm).sort(sortFn);
   // v0.1.28: keep Python's own skip notes even on success. They used to be
   // shown only when the py engine failed, so a py-side skip read as clean.
   pyNotes = (r.stderr || "").split("\n").filter(function (l) { return l.indexOf("drift:") === 0; });
