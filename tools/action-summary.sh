@@ -24,6 +24,10 @@ code="${1:-}"
 summary="${2:-${GITHUB_STEP_SUMMARY:-}}"
 
 case "$code" in
+  0)
+    # A clean run has no heading; saying anything here would invent a status.
+    exit 0
+    ;;
   1)
     heading="drift found something"
     body="The scan lists every finding it can prove. Sorting which lines actually matter is the paid human read: rosie-6@ilands.app"

@@ -54,6 +54,12 @@ runs:
           export PATH="$HOME/.local/bin:$PATH"
         fi
 
+        set +e
+        # shellcheck disable=SC2086
+        drift ${DRIFT_INPUT_PATHS} ${DRIFT_INPUT_ARGS}
+        code=$?
+        set -e
+
         # The heading for the run page lives in a script so the exit-code
         # mapping is testable outside a runner (tools/action-summary.sh).
         # Exit 2 is a refusal, not a verdict: nothing scannable was read.
