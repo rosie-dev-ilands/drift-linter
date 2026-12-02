@@ -394,6 +394,22 @@ def analyze(paths: List[str], rules: str = "R1,R2,R3,R4",
         trees[p] = t
     if stats is not None:
         stats["files_read"] = len(trees)
+        # Which of the argv paths actually contributed a parsed file. The
+        # argv list is not the scope that was read (Valhalla, 12-01:
+        # `drift clean/good.py /missing` printed "read 1 Python file(s) in
+        # clean/good.py, /missing", a scope line claiming a path no file
+        # came from — the same lie class as a skip lid, one level up).
+        # The count was already right; the sentence around it was not.
+        read_roots: List[str] = []
+        for raw in paths:
+            rp = Path(raw)
+            if rp.is_file():
+                if rp in trees:
+                    read_roots.append(str(raw))
+            elif rp.is_dir():
+                if any(p == rp or rp in p.parents for p in trees):
+                    read_roots.append(str(raw))
+        stats["paths_read"] = read_roots
     py_files = [p for p in files if p.suffix == ".py"]
     if py_files and not trees:
         # v0.1.41 field break (Valhalla, clean install from the PyPI sdist):
@@ -1873,8 +1889,16 @@ def _headline(stats: dict) -> List[str]:
     actually types, answered before the list.
     """
     n = stats.get("files_read", 0)
-    paths = stats.get("paths") or ["."]
-    if len(paths) <= 3:
+    # Name the scope that produced files, not the argv list that was asked
+    # for. A path that contributed nothing is named by the refusal or the
+    # could-not-parse line, which says why; claiming it here would read as
+    # coverage the run never had.
+    paths = stats.get("paths_read")
+    if paths is None:  # callers that fill stats themselves keep the old shape
+        paths = stats.get("paths") or ["."]
+    if not paths:
+        scope = ""
+    elif len(paths) <= 3:
         scope = ", ".join(paths)
     else:
         scope = f"{paths[0]} and {len(paths) - 1} more path(s)"
@@ -1882,8 +1906,11 @@ def _headline(stats: dict) -> List[str]:
         f"{c} {RULE_PLAIN[c]}" if c in RULE_PLAIN else c
         for c in stats.get("rules", [])
     )
+    first = f"drift {VERSION}: read {n} Python file(s)"
+    if scope:
+        first += f" in {scope}"
     out = [
-        f"drift {VERSION}: read {n} Python file(s) in {scope}",
+        first,
         f"  checked: {checked}",
     ]
     unread = stats.get("unreadable") or []

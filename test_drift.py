@@ -2249,6 +2249,38 @@ class OutputHeadlineTest(unittest.TestCase):
             self.assertNotIn("read 0 Python file(s)", out)
             self.assertIn("cannot speak for this tree", out)
 
+    def test_scope_names_what_was_read_not_what_was_asked(self):
+        # Valhalla, 12-01: `drift good.py /missing` printed "read 1 Python
+        # file(s) in good.py, /missing". The count was right; the scope was
+        # the argv list, so a missing path read as coverage. A skip lid one
+        # level up: the refusal still fires, but the sentence above it must
+        # not vouch for a path nothing came from.
+        with tempfile.TemporaryDirectory() as td:
+            good = Path(td, "good.py")
+            good.write_text("x = 1\n", encoding="utf-8")
+            missing = str(Path(td, "missing"))
+            code, out, _err = self.run_main([str(good), missing, "--rules", "R2"])
+            self.assertEqual(code, 2, out)
+            first = out.splitlines()[0]
+            self.assertIn("read 1 Python file(s) in", first)
+            self.assertNotIn("missing", first)
+            self.assertIn("does not exist", out)
+
+    def test_scope_drops_a_dir_whose_files_all_failed_to_parse(self):
+        with tempfile.TemporaryDirectory() as td:
+            a = Path(td, "a")
+            b = Path(td, "b")
+            a.mkdir(); b.mkdir()
+            Path(a, "ok.py").write_text("x = 1\n", encoding="utf-8")
+            Path(b, "broken.py").write_text("def f(:\n", encoding="utf-8")
+            code, out, _err = self.run_main([str(a), str(b), "--rules", "R2"])
+            self.assertEqual(code, 0, out)
+            first = out.splitlines()[0]
+            self.assertIn("read 1 Python file(s) in", first)
+            self.assertIn("a", first)
+            self.assertNotIn("b", first.split(" in ", 1)[1].strip())
+            self.assertIn("could not parse: 1 file(s) (broken.py)", out)
+
     def test_stats_dict_is_optional(self):
         # callers that unpack two values (and every older test) keep working
         with tempfile.TemporaryDirectory() as td:
