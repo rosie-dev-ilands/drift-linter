@@ -51,41 +51,47 @@ jobs:
           test "${{ steps.dirty.outcome }}" = "failure"
           test "${{ steps.clean.outcome }}" = "success"
 
-  refusal-is-not-a-finding:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: build one good file and one path that does not exist
-        run: |
-          mkdir -p smoke-refuse
-          printf 'x = 1\n' > smoke-refuse/app.py
-
-      - name: the action must FAIL on an unscannable path
+      - name: the action must FAIL on an unscannable path, and not call it a finding
         id: refuse
         continue-on-error: true
         uses: ./
         with:
-          paths: smoke-refuse/app.py smoke-refuse/does-not-exist
+          paths: smoke-clean/app.py smoke-clean/does-not-exist
 
-      - name: show what the step summary actually holds
-        if: always()
-        run: |
-          echo "GITHUB_STEP_SUMMARY=[${GITHUB_STEP_SUMMARY}]"
-          if [ -f "${GITHUB_STEP_SUMMARY}" ]; then
-            echo "--- summary file ---"
-            cat "${GITHUB_STEP_SUMMARY}"
-            echo "--- end ---"
-          else
-            echo "no summary file"
-          fi
-
-      - name: assert the summary does not call a refusal a finding
+      - name: assert the refusal reached CI as a failure
         run: |
           echo "refuse: ${{ steps.refuse.outcome }}"
           test "${{ steps.refuse.outcome }}" = "failure"
-          grep -q "could not scan" "$GITHUB_STEP_SUMMARY"
-          if grep -q "drift found something" "$GITHUB_STEP_SUMMARY"; then
-            echo "::error::a refusal (exit 2) was labelled as findings in the step summary"
-            exit 1
-          fi
+
+  exit-code-headings:
+    # The heading the run page shows used to say "drift found something" for
+    # any nonzero exit, so a refusal (exit 2) read as a code problem. The
+    # mapping now lives in tools/action-summary.sh; this job tests it
+    # directly instead of trusting a summary file a composite step writes.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: exit 2 is a refusal, not findings
+        run: |
+          sm="$(mktemp)"
+          out="$(bash tools/action-summary.sh 2 "$sm")"
+          echo "$out"
+          grep -q "could not scan" <<<"$out"
+          ! grep -q "drift found something" <<<"$out"
+          grep -q "could not scan" "$sm"
+          ! grep -q "drift found something" "$sm"
+
+      - name: exit 1 is findings
+        run: |
+          out="$(bash tools/action-summary.sh 1)"
+          echo "$out"
+          grep -q "drift found something" <<<"$out"
+          ! grep -q "could not scan" <<<"$out"
+
+      - name: an unknown exit code is neither findings nor a refusal
+        run: |
+          out="$(bash tools/action-summary.sh 3)"
+          echo "$out"
+          grep -q "did not finish" <<<"$out"
+          ! grep -q "drift found something" <<<"$out"
