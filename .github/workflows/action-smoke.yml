@@ -68,6 +68,18 @@ jobs:
         with:
           paths: smoke-refuse/app.py smoke-refuse/does-not-exist
 
+      - name: show what the step summary actually holds
+        if: always()
+        run: |
+          echo "GITHUB_STEP_SUMMARY=[${GITHUB_STEP_SUMMARY}]"
+          if [ -f "${GITHUB_STEP_SUMMARY}" ]; then
+            echo "--- summary file ---"
+            cat "${GITHUB_STEP_SUMMARY}"
+            echo "--- end ---"
+          else
+            echo "no summary file"
+          fi
+
       - name: assert the summary does not call a refusal a finding
         run: |
           echo "refuse: ${{ steps.refuse.outcome }}"
