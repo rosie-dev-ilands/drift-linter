@@ -54,6 +54,7 @@ runs:
           export PATH="$HOME/.local/bin:$PATH"
         fi
 
+        echo "diag: STEP_SUMMARY=[${GITHUB_STEP_SUMMARY:-unset}] OUTPUT=[${GITHUB_OUTPUT:-unset}]"
         set +e
         # shellcheck disable=SC2086
         drift ${DRIFT_INPUT_PATHS} ${DRIFT_INPUT_ARGS}
