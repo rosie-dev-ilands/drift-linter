@@ -60,7 +60,19 @@ runs:
         code=$?
         set -e
 
-        if [ "$code" -ne 0 ]; then
+        if [ "$code" -eq 2 ]; then
+          # Exit 2 is a refusal, not a verdict: nothing scannable was read (a
+          # bad path, a non-Python tree, a file that would not parse) or the
+          # arguments were wrong. Calling that "found something" reads a
+          # broken scan as a code problem, the same lie class as the CLI's
+          # "0 finding(s)" over a refusal. What was skipped is in the log;
+          # nothing is cleared by a scan that did not run.
+          {
+            echo "### drift could not scan what this step asked for"
+            echo ""
+            echo "Exit 2 means the scan was incomplete: a path that does not exist, a tree drift cannot read, a file that would not parse, or bad arguments. The refusal lines in this step's log say which. Findings listed above are real; everything else has NOT been checked, so this is not a clean bill."
+          } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        elif [ "$code" -ne 0 ]; then
           {
             echo "### drift found something"
             echo ""

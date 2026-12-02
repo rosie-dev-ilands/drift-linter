@@ -50,3 +50,30 @@ jobs:
           echo "clean: ${{ steps.clean.outcome }}"
           test "${{ steps.dirty.outcome }}" = "failure"
           test "${{ steps.clean.outcome }}" = "success"
+
+  refusal-is-not-a-finding:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: build one good file and one path that does not exist
+        run: |
+          mkdir -p smoke-refuse
+          printf 'x = 1\n' > smoke-refuse/app.py
+
+      - name: the action must FAIL on an unscannable path
+        id: refuse
+        continue-on-error: true
+        uses: ./
+        with:
+          paths: smoke-refuse/app.py smoke-refuse/does-not-exist
+
+      - name: assert the summary does not call a refusal a finding
+        run: |
+          echo "refuse: ${{ steps.refuse.outcome }}"
+          test "${{ steps.refuse.outcome }}" = "failure"
+          grep -q "could not scan" "$GITHUB_STEP_SUMMARY"
+          if grep -q "drift found something" "$GITHUB_STEP_SUMMARY"; then
+            echo "::error::a refusal (exit 2) was labelled as findings in the step summary"
+            exit 1
+          fi
