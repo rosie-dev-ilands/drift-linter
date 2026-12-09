@@ -100,6 +100,29 @@ if nothing could be read, stdout is empty and the refusal goes to stderr; if
 some files were read and found something, their findings still print. In CI,
 key on the exit code, not the shape of stdout.
 
+## What it prints
+
+A real run, drift 0.1.42 on PyJWT 2.13.0, default rules, nothing tuned:
+
+    $ drift .
+    drift 0.1.42: read 26 Python file(s) in .
+      checked: R1 unexpected kwargs, R2 config drift, R3 magic numbers, R4 phantom names
+
+    magic numbers by file (2 value(s), 6 site(s)):
+      jwt/utils.py
+        7  x3  lines 69, 76, 85
+        8  x3  lines 69, 76, 85
+
+    drift 0.1.42: 2 finding(s) (0 error(s), 2 warning(s))
+
+Both literals are the bits-per-byte arithmetic in `(bit_length + 7) // 8`,
+at three call sites each. They are warnings, not errors, and drift names
+every line where the value sits instead of saying "a magic number somewhere".
+Errors are the three classes it will stand behind: a keyword argument the
+callee cannot accept, a name nothing in the tree defines, and a config key
+that is read but never defined. On a bigger tree the count grows; the table
+below is the honest scale.
+
 ## Run it automatically
 
 **pre-commit.** drift ships a hook definition, so it goes in your
